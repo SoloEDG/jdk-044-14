@@ -1,11 +1,16 @@
-import type { SearchSession } from "../../../shared/types";
+import type { Room, SearchSession } from "../../../shared/types";
 import { measureRoute } from "../lib/routeMetrics";
+import { BuzzVerdictPanel } from "./BuzzVerdictPanel";
 export function ReviewPanel({
+  room,
   session,
   onReplay,
+  onSeek,
 }: {
+  room: Room;
   session: SearchSession | null;
   onReplay: () => void;
+  onSeek: (t: number) => void;
 }) {
   if (!session)
     return (
@@ -16,10 +21,11 @@ export function ReviewPanel({
           <br />
           回看声迹。
         </h2>
-        <p>路线会标出移动、线索出现与找到目标的位置。</p>
+        <p>路线会标出移动、线索出现、抢答与找到目标的位置。</p>
       </section>
     );
   const sounds = session.events.filter((e) => e.type === "sound");
+  const buzzes = session.events.filter((e) => e.type === "buzz");
   const metrics = measureRoute(session);
   return (
     <section className="card review-card">
@@ -38,12 +44,12 @@ export function ReviewPanel({
           <small>空间单位</small>
         </span>
         <span>
-          <b>{metrics.turns}</b>
-          <small>次转向</small>
+          <b>{sounds.length}</b>
+          <small>次响声</small>
         </span>
         <span>
-          <b>{sounds.length}</b>
-          <small>次声音</small>
+          <b>{buzzes.length}</b>
+          <small>次抢答</small>
         </span>
       </div>
       <div className="sound-events">
@@ -52,9 +58,11 @@ export function ReviewPanel({
             <span className="mono">{e.time.toFixed(1)}s</span>
             <i />
             {e.detail}
+            {e.delivered === false && <em className="flag warn">未送出</em>}
           </div>
         ))}
       </div>
+      <BuzzVerdictPanel room={room} session={session} onSeek={onSeek} />
     </section>
   );
 }

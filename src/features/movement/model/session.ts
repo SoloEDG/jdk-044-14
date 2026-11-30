@@ -22,6 +22,7 @@ export function appendEvent(
   room: Room,
   detail: string,
   sourceId?: string,
+  extra?: Partial<Omit<SearchEvent, "id" | "type" | "time" | "position" | "heading" | "detail" | "sourceId">>,
 ): SearchSession {
   return {
     ...session,
@@ -35,6 +36,7 @@ export function appendEvent(
         heading: room.heading,
         detail,
         sourceId,
+        ...extra,
       },
     ],
   };

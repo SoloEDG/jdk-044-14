@@ -17,22 +17,31 @@ import {
 } from "../features/movement";
 import {
   TargetsPanel,
+  BuzzBar,
   attemptFind,
   challengeResult,
+  recordBuzz,
 } from "../features/targets";
-import { ReviewPanel, roomAt } from "../features/review";
+import { ReviewPanel, roomAt, useReplay } from "../features/review";
+import type { ItemKind } from "../shared/types";
 const initial = createGameDocument();
 export function App() {
   const [doc, setDoc] = useState(() => loadDocument(initial));
   const [room, setRoom] = useState<Room>(doc.rooms[0]);
   const [session, setSession] = useState<SearchSession | null>(null);
   const [audioOn, setAudioOn] = useState(false);
-  const [replayTime, setReplayTime] = useState<number | null>(null);
   const challenge = doc.challenges[0],
     elapsed = useTimer(session?.status === "active", challenge.timeLimit),
+    replay = useReplay(session),
+    replayTime = replay.time,
     playing = session?.status === "active" && replayTime === null;
   const recordSound = useCallback(
-    (sourceId: string, occluded: boolean) => {
+    (dispatch: {
+      sourceId: string;
+      occluded: boolean;
+      gain: number;
+      delivered: boolean;
+    }) => {
       if (session?.status !== "active") return;
       setSession((previous) =>
         previous
@@ -40,8 +49,15 @@ export function App() {
               previous,
               "sound",
               room,
-              occluded ? "隔断后传来一声短音" : "听见一声清晰的短音",
-              sourceId,
+              dispatch.occluded
+                ? "隔断后传来一声短音"
+                : "听见一声清晰的短音",
+              dispatch.sourceId,
+              {
+                gain: dispatch.gain,
+                occluded: dispatch.occluded,
+                delivered: dispatch.delivered,
+              },
             )
           : previous,
       );
@@ -107,8 +123,16 @@ export function App() {
       sources: room.sources.map((s) => ({ ...s, found: false })),
     });
     setSession(startSession(challenge));
-    setReplayTime(null);
+    replay.close();
     setAudioOn(true);
+  }
+  function buzz(claim: ItemKind) {
+    if (!session || session.status !== "active") return;
+    setSession((prev) =>
+      prev
+        ? recordBuzz(prev, room, claim, audio.latencyRange())
+        : prev,
+    );
   }
   function hear() {
     audio.start();
@@ -129,18 +153,8 @@ export function App() {
         : "关上了隔断门",
     );
   }
-  function replay() {
-    if (!session) return;
-    setReplayTime(0);
-    const end = session.events.at(-1)?.time ?? 0;
-    let t = 0;
-    const id = window.setInterval(() => {
-      t += 0.25;
-      if (t >= end) {
-        setReplayTime(null);
-        clearInterval(id);
-      } else setReplayTime(t);
-    }, 250);
+  function replayFromStart() {
+    replay.play(0);
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -233,9 +247,12 @@ export function App() {
                   : ""
               }
             />
+            {playing && <BuzzBar disabled={!playing} onBuzz={buzz} />}
             <ReviewPanel
+              room={room}
               session={session?.status !== "active" ? session : null}
-              onReplay={replay}
+              onReplay={replayFromStart}
+              onSeek={replay.seek}
             />
           </aside>
           <div className="center-stage">
@@ -272,7 +289,10 @@ export function App() {
                   </button>
                 )}
                 {replayTime !== null && (
-                  <span className="mono">回顾 {replayTime.toFixed(1)}s</span>
+                  <>
+                    <span className="mono">回顾 {replayTime.toFixed(1)}s</span>
+                    <button onClick={replay.close}>✕ 退出回顾</button>
+                  </>
                 )}
               </div>
               <div className="listener-readout">
